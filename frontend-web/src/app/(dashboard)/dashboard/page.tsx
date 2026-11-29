@@ -24,6 +24,8 @@ function formatKamikazeTime(totalMinutes: number): string {
   return `${mins} min ${secs} s`
 }
 
+const NAME_PARTICLES = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'al', 'da', 'do', 'dos', 'das', 'van', 'von', 'san', 'y', 'i'])
+
 function formatPlayerName(name: string): string {
   if (!name) return ''
   const trimmed = name.trim()
@@ -31,9 +33,21 @@ function formatPlayerName(name: string): string {
 
   const parts = trimmed.split(/\s+/)
   if (parts.length > 1) {
-    const firstName = parts[0]
-    const lastName = parts.slice(1).join(' ')
-    return `${firstName[0].toUpperCase()}. ${lastName}`
+    // Si hay 3 o más palabras (ej. "Jon Ander Olasagasti" o "J. Ander Olasagasti"),
+    // abreviar también los nombres intermedios que no sean partículas ("de", "la", etc.).
+    const formatted: string[] = [`${parts[0].replace(/\.$/, '')[0].toUpperCase()}.`]
+    let i = 1
+    while (i < parts.length - 1) {
+      const word = parts[i]
+      if (NAME_PARTICLES.has(word.toLowerCase())) {
+        break
+      }
+      const candidate = [...formatted, `${word.replace(/\.$/, '')[0].toUpperCase()}.`, ...parts.slice(i + 1)].join(' ')
+      formatted.push(`${word.replace(/\.$/, '')[0].toUpperCase()}.`)
+      i++
+      if (candidate.length <= 13) break
+    }
+    return [...formatted, ...parts.slice(i)].join(' ')
   }
   return trimmed
 }
@@ -1162,7 +1176,12 @@ export default function DashboardPage() {
           .eq('id', user.id)
           .maybeSingle();
         const myDivision = (myProfile?.division as number | null) ?? null;
-        setUserDivision(myDivision);
+        const previewParam =
+          typeof window !== 'undefined' && process.env.NODE_ENV === 'development'
+            ? Number(new URLSearchParams(window.location.search).get('previewDiv'))
+            : NaN;
+        const effectiveDivision = [1, 2, 3].includes(previewParam) ? previewParam : myDivision;
+        setUserDivision(effectiveDivision);
         // Sin división no se compite en ninguna tabla, así que no hay ranking
         // que enseñar (el admin las asigna antes de la primera jornada).
         if (myDivision == null) {
@@ -2033,12 +2052,14 @@ export default function DashboardPage() {
                     className={`relative z-10 flex flex-col justify-between h-full -translate-x-2 sm:-translate-x-1 md:-translate-x-1 lg:-translate-x-1 ${
                       userDivision === 1 
                         ? 'pt-[23%] pb-[23%] px-0 scale-[0.85] origin-bottom sm:pt-[25%] sm:pb-[20%] sm:scale-[0.83] sm:origin-center' 
-                        : 'px-6 pt-24 pb-12 sm:px-2 sm:pt-20 sm:pb-4 md:px-0 md:pt-24 md:pb-6 lg:pt-28 lg:pb-8'
+                        : userDivision === 2
+                          ? 'px-6 pt-10 pb-16 sm:px-2 sm:pt-10 sm:pb-12 md:px-0 md:pt-12 md:pb-14 lg:pt-14 lg:pb-16'
+                          : 'px-6 pt-24 pb-12 sm:px-2 sm:pt-20 sm:pb-4 md:px-0 md:pt-24 md:pb-6 lg:pt-28 lg:pb-8'
                     }`}
                     style={userDivision === 1 ? { filter: 'drop-shadow(0 25px 20px rgba(0,0,0,0.6))' } : {}}
                   >
                     {/* Delanteros */}
-                    <div className="flex flex-col items-center gap-2 w-full sm:translate-y-8">
+                    <div className={`flex flex-col items-center gap-2 w-full ${userDivision === 2 ? '' : 'sm:translate-y-8'}`}>
                       {splitRowPlayers(pitchPlayersData.filter(p => getPositionCode(p.position) === 'FWD')).map((subRow, rowIdx, rowsArr) => {
                         const isSplit = rowsArr.length > 1
                         return (
