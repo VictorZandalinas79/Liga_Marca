@@ -1380,7 +1380,7 @@ export default function JornadaPage() {
                           key={matchKey}
                           ref={isMatch ? (el) => { playerRefs.current[matchKey] = el; } : undefined}
                           onClick={() => openPlayerStats(player.id, finalSanctionReason)}
-                          className={`flex items-center justify-between px-1 rounded-lg transition-all gap-1 cursor-pointer ${
+                          className={`flex items-center justify-between px-1.5 py-0 rounded-md transition-colors gap-1 cursor-pointer border-b border-slate-100 last:border-0 ${
                             isActive
                               ? 'ring-2 ring-orange-500 ring-offset-1 shadow-md relative z-10 scale-[1.02]'
                               : isMatch
@@ -1388,16 +1388,14 @@ export default function JornadaPage() {
                               : ''
                           } ${
                             isPenalized
-                              ? 'bg-red-50 border border-red-500 animate-pulse hover:bg-red-100 text-red-950 shadow-sm'
+                              ? 'bg-red-50/90 border border-red-400 animate-pulse hover:bg-red-100 text-red-950 shadow-sm'
                               : isActive
-                              ? 'bg-orange-200 hover:bg-orange-300'
+                              ? 'bg-orange-100 hover:bg-orange-200'
                               : isMatch
-                              ? 'bg-yellow-100 hover:bg-yellow-200'
+                              ? 'bg-amber-50 hover:bg-amber-100'
                               : player.isPlaying
-                              ? 'bg-red-50 border border-red-200 animate-pulse hover:bg-red-100 text-red-900 shadow-sm'
-                              : player.hasPlayed
-                              ? 'bg-slate-200 hover:bg-slate-300'
-                              : 'bg-slate-50 hover:bg-slate-100'
+                              ? 'bg-rose-50/80 border border-rose-200 animate-pulse hover:bg-rose-100 text-rose-950 shadow-sm'
+                              : 'bg-white hover:bg-slate-50/90'
                           }`}
                         >
                           {/* Position & Order Leftmost */}
@@ -1420,8 +1418,8 @@ export default function JornadaPage() {
                                     : isPenalized
                                     ? 'border border-red-500'
                                     : player.hasPlayed
-                                    ? 'border border-slate-400 opacity-70'
-                                    : 'border border-slate-300'
+                                    ? 'border border-slate-300'
+                                    : 'border border-slate-200'
                                 }`}
                                 title={player.replacedPlayer ? `Entra: ${formatPlayerName(player.short_name)}` : undefined}
                               />
@@ -1452,7 +1450,7 @@ export default function JornadaPage() {
                                       : (player.short_name || '').length > 11
                                       ? 'text-[12px]'
                                       : 'text-[13px]'
-                                  } ${isPenalized ? 'text-red-800' : player.hasPlayed ? 'text-slate-700' : 'text-slate-900'}`}>
+                                  } ${isPenalized ? 'text-red-800' : 'text-slate-900'}`}>
                                     {formatPlayerName(player.short_name)}
                                   </span>
                                   <span className="text-[10px] font-black text-emerald-600 shrink-0 leading-none" title="Entra">↑</span>
