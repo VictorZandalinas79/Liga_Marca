@@ -5,6 +5,7 @@ import { createSharedReadSupabase, getRequestAuth } from '@/lib/supabase/shared-
 import { getStandings, invalidateStandingsCache, type StandingsResult } from '@/lib/standings'
 import { isDivisionId } from '@/lib/divisions'
 import { getDataVersion, getServerCalendar, timeBucket, type ServerCalendar } from '@/lib/data-version'
+import { currentMatchdayFrom } from '@/lib/infractions'
 
 // Clasificación calculada en el servidor y compartida por todos los usuarios.
 //
@@ -69,11 +70,14 @@ export async function GET(request: NextRequest) {
 
   const version = await getDataVersion(supabase, { skipMemo: fresh })
   const calendar = await getServerCalendar(supabase, version)
+  // Unificar activeMatchday para que dashboard (null) y clasificación (J actual)
+  // compartan exactamente la misma entrada de caché en Vercel en vez de calcular dos veces.
+  const effectiveActiveMatchday = activeMatchday ?? (currentMatchdayFrom(calendar.fixtures, calendar.config) || null)
   const computeAll = () => {
     // Si la versión ha cambiado, la copia en memoria de lib/standings es de
     // antes del cambio: no debe acabar guardada con la versión nueva.
     invalidateStandingsCache()
-    return getStandings(supabase, null, activeMatchday)
+    return getStandings(supabase, null, effectiveActiveMatchday)
   }
   // Sin anidar: dentro de un unstable_cache la caché por jornadas de
   // getStandings no se consultaría (lib/unnested-cache.ts).
@@ -85,7 +89,7 @@ export async function GET(request: NextRequest) {
       if (r.incomplete) throw new Error('standings incomplete')
       return r
     },
-    ['standings-all-v2', String(activeMatchday), version, closedMarketsKey(calendar), timeBucket(TIME_BUCKET_MS)],
+    ['standings-all-v4', String(effectiveActiveMatchday), version, closedMarketsKey(calendar), timeBucket(TIME_BUCKET_MS)],
     { revalidate: 3600, tags: ['standings'] }
   ).catch(() => computeAll())
   const result = forDivision(all, division)

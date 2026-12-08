@@ -26,13 +26,13 @@ interface CachedNotificationsPayload {
 }
 
 let cachedPayload: CachedNotificationsPayload | null = null
-const CACHE_TTL_MS = 3 * 60 * 1000 // 3 minutos de caché en servidor para proteger Supabase de consultas masivas recurrentes
+const CACHE_TTL_MS = 10 * 60 * 1000 // 10 minutos de caché en servidor para proteger Supabase y reducir CPU en Vercel
 
 // Avisos de partidos intercalados. Dependen de la hora (un bloqueo empieza o
 // acaba), así que siguen con caché por tiempo; solo descargan league_config,
 // fixtures y real_teams. Va en la Data Cache, compartida entre instancias, y no
 // depende del usuario: se calcula con el token de quien pida primero.
-const DERIVED_REVALIDATE_S = 180
+const DERIVED_REVALIDATE_S = 600
 
 const getCachedOutOfOrderNotifications = (supabase: SupabaseClient) => unstable_cache(
   async (): Promise<any[]> => {

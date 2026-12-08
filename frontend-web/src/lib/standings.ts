@@ -114,6 +114,12 @@ interface SharedData {
   }[]
   fixtureToMatchday: Map<string, number>
   restrictedMatchdayTeams: Map<number, Set<string>>
+  /** Equipos reales cuyo partido de la jornada ya ha empezado o finalizado. */
+  playedRealTeamsByMatchday: Map<number, Set<string>>
+  /** Equipos reales con partido aplazado/suspendido en la jornada. */
+  postponedRealTeamsByMatchday: Map<number, Set<string>>
+  /** IDs de partidos aplazados, suspendidos o cancelados. */
+  postponedFixtureIds: Set<string>
   /** Jornadas marcadas en Admin como ignoradas: no cuentan para el juego. */
   ignoredMatchdays: Set<number>
 }
@@ -230,6 +236,9 @@ async function executeLoadSharedData(supabase: any): Promise<SharedData> {
     allScores: [],
     fixtureToMatchday: new Map(),
     restrictedMatchdayTeams: new Map(),
+    playedRealTeamsByMatchday: new Map(),
+    postponedRealTeamsByMatchday: new Map(),
+    postponedFixtureIds: new Set(),
     ignoredMatchdays,
   })
 
@@ -328,11 +337,35 @@ async function executeLoadSharedData(supabase: any): Promise<SharedData> {
   }
 
   const postponedFixtureIds = new Set<string>()
+  const playedRealTeamsByMatchday = new Map<number, Set<string>>()
+  const postponedRealTeamsByMatchday = new Map<number, Set<string>>()
+  const nowMs = Date.now()
+  const STARTED_OR_FINISHED = new Set(['finished', 'ft', 'completed', 'live', '1h', '2h', 'ht', 'in play', 'playing'])
   fixturesData?.forEach((f: any) => {
     if (f.id) {
       const s = (f.status || '').toLowerCase()
       if (s === 'postponed' || s === 'suspended' || s === 'cancelled') {
         postponedFixtureIds.add(f.id)
+        if (f.matchday && f.matchday > 0) {
+          if (!postponedRealTeamsByMatchday.has(f.matchday)) {
+            postponedRealTeamsByMatchday.set(f.matchday, new Set())
+          }
+          const pSet = postponedRealTeamsByMatchday.get(f.matchday)!
+          if (f.home_team_id) pSet.add(f.home_team_id)
+          if (f.away_team_id) pSet.add(f.away_team_id)
+        }
+        return
+      }
+      if (f.matchday && f.matchday > 0) {
+        const startedByTime = f.start_time ? new Date(f.start_time).getTime() <= nowMs : false
+        if (STARTED_OR_FINISHED.has(s) || startedByTime) {
+          if (!playedRealTeamsByMatchday.has(f.matchday)) {
+            playedRealTeamsByMatchday.set(f.matchday, new Set())
+          }
+          const set = playedRealTeamsByMatchday.get(f.matchday)!
+          if (f.home_team_id) set.add(f.home_team_id)
+          if (f.away_team_id) set.add(f.away_team_id)
+        }
       }
     }
   })
@@ -501,6 +534,9 @@ async function executeLoadSharedData(supabase: any): Promise<SharedData> {
     allScores,
     fixtureToMatchday,
     restrictedMatchdayTeams,
+    playedRealTeamsByMatchday,
+    postponedRealTeamsByMatchday,
+    postponedFixtureIds,
     ignoredMatchdays,
   }
 }
@@ -814,6 +850,7 @@ function computeDivisionStandings(
   const activeScoresByPlayer = new Map<string, { total_points: number, minutes_played: number }>()
   if (activeMatchday) {
     for (const s of shared.allScores) {
+      if (s.fixture_id && shared.postponedFixtureIds.has(s.fixture_id)) continue
       let md: number | undefined = s.matchday && s.matchday > 0 ? s.matchday : undefined
       if (!md && s.fixture_id) md = shared.fixtureToMatchday.get(s.fixture_id)
       if (md === activeMatchday) {
@@ -937,15 +974,20 @@ function computeDivisionStandings(
             }
 
             if (starters.length > 0) {
+              const playedTeamsInMd = shared.playedRealTeamsByMatchday.get(activeMatchday)
+              const postponedTeamsInMd = shared.postponedRealTeamsByMatchday.get(activeMatchday)
               activeMatchdayPoints = activeMatchdayPoints || 0
               activeMatchdayTotal += starters.length
               for (const tp of starters) {
                 const pScore = activeScoresByPlayer.get(tp.player_id)
+                const realTeamId = shared.playersInfoMap.get(tp.player_id)?.team_id
+                const isPostponedTeam = !!(realTeamId && postponedTeamsInMd?.has(realTeamId) && !playedTeamsInMd?.has(realTeamId))
+                const teamPlayed = !!(realTeamId && playedTeamsInMd?.has(realTeamId))
                 if (pScore) {
                   activeMatchdayPoints += pScore.total_points
-                  if (pScore.minutes_played > 0) {
-                    activeMatchdayPlayed++
-                  }
+                }
+                if (!isPostponedTeam && ((pScore && pScore.minutes_played > 0) || teamPlayed)) {
+                  activeMatchdayPlayed++
                 }
               }
             }

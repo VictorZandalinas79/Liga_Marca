@@ -347,13 +347,30 @@ export default function ClasificacionPage() {
       .in('id', realTeamIds)
     const teamsMap = new Map(teamsData?.map(t => [t.id, t]) || [])
 
-    // Obtener los fixtures de la jornada para obtener puntos
+    // Obtener los fixtures de la jornada para obtener puntos y saber qué equipos ya han jugado
     const { data: fixturesForMatchday } = await supabase
       .from('fixtures')
-      .select('id, status')
+      .select('id, status, start_time, home_team_id, away_team_id')
       .eq('matchday', actualMatchday)
 
     const fixtureIds = fixturesForMatchday?.map(f => f.id) || []
+    const playedTeamsInMd = new Set<string>()
+    const postponedTeamsInMd = new Set<string>()
+    const nowMs = Date.now()
+    const STARTED_OR_FINISHED = new Set(['finished', 'ft', 'completed', 'live', '1h', '2h', 'ht', 'in play', 'playing'])
+    for (const f of fixturesForMatchday || []) {
+      const s = (f.status || '').toLowerCase()
+      if (s === 'postponed' || s === 'suspended' || s === 'cancelled') {
+        if (f.home_team_id) postponedTeamsInMd.add(f.home_team_id)
+        if (f.away_team_id) postponedTeamsInMd.add(f.away_team_id)
+        continue
+      }
+      const startedByTime = f.start_time ? new Date(f.start_time).getTime() <= nowMs : false
+      if (STARTED_OR_FINISHED.has(s) || startedByTime) {
+        if (f.home_team_id) playedTeamsInMd.add(f.home_team_id)
+        if (f.away_team_id) playedTeamsInMd.add(f.away_team_id)
+      }
+    }
 
     // Obtener puntos de la jornada específica (NO acumulativos). Por fixture_id
     // primero: player_scores.matchday está a null en los partidos sincronizados
@@ -463,6 +480,10 @@ export default function ClasificacionPage() {
         }
       }
 
+      const hasScore = playerPointsMap.has(tp.player_id)
+      const isPostponedTeam = !!(p?.team_id && postponedTeamsInMd.has(p.team_id) && !playedTeamsInMd.has(p.team_id))
+      const teamPlayed = !!(p?.team_id && playedTeamsInMd.has(p.team_id))
+
       return {
         id: tp.player_id,
         short_name: p?.short_name || p?.first_name || '',
@@ -471,6 +492,7 @@ export default function ClasificacionPage() {
         shirt_number: p?.shirt_number,
         team: teamObj ? { name: teamObj.name, logo_url: teamObj.logo_url } : undefined,
         puntos: playerPointsMap.get(tp.player_id) ?? 0,
+        hasPlayed: !isPostponedTeam && (hasScore || teamPlayed),
         valor: p?.precio ?? 0,
         is_starter: tp.is_starter || false,
         is_captain: tp.is_captain || false,
@@ -1139,6 +1161,8 @@ export default function ClasificacionPage() {
                                               </span>
                                               <span className="text-xs font-bold text-red-400 block leading-none">0 pts</span>
                                             </>
+                                          ) : !player.hasPlayed ? (
+                                            <span className="text-sm font-bold text-slate-400 leading-none">—</span>
                                           ) : (
                                             <>
                                               <span className="text-sm font-bold text-yellow-400 leading-none">

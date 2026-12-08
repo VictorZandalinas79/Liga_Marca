@@ -7,7 +7,7 @@
  * resultado por (jornada, división) durante TTL_MS y se deduplican las
  * peticiones simultáneas.
  */
-const TTL_MS = 60 * 1000
+const TTL_MS = 180 * 1000
 
 type Entry = { at: number; infractions: unknown[] }
 

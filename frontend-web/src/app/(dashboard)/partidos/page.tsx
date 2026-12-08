@@ -53,7 +53,7 @@ interface Fixture {
 }
 
 // Cada cuánto se refrescan marcadores y puntos mientras hay partidos en juego
-const LIVE_REFRESH_MS = 45_000
+const LIVE_REFRESH_MS = 60_000
 // Desde cuándo se considera que un partido está "en directo" a efectos de
 // refresco. Media hora antes del pitido inicial, igual que la ventana del cron
 // de sincronización (ci/run_live_sync.py -> UPCOMING_WINDOW = 30): así la
@@ -1114,6 +1114,24 @@ function pickDefaultMatchday(
   const todayStr = new Date(nowMs).toDateString()
   const todayFixture = datedFixtures.find(f => new Date(f.start_time).toDateString() === todayStr)
   if (todayFixture) return todayFixture.matchday
+
+  // Si hay algún partido en directo ahora mismo, abrir esa jornada
+  const liveNow = datedFixtures.find(f => isFixtureInPlay(f.status, f.current_minute))
+  if (liveNow) return liveNow.matchday
+
+  // Si el próximo partido más cercano en disputarse (incluidos aplazados/suspendidos reprogramados)
+  // ocurre antes que el siguiente de `hookMatchday` (o `hookMatchday` ya terminó), abrir esa jornada.
+  const upcomingUnfinished = datedFixtures
+    .filter(f => {
+      const s = (f.status || '').toLowerCase()
+      if (FINISHED_STATUSES.has(s) || s === 'cancelled') return false
+      return new Date(f.start_time).getTime() > nowMs
+    })
+    .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
+
+  if (upcomingUnfinished.length > 0) {
+    return upcomingUnfinished[0].matchday
+  }
 
   if (hookMatchday && hookMatchday > 0 && matchdays.includes(hookMatchday)) {
     return hookMatchday

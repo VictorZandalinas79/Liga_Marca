@@ -22,7 +22,7 @@ export interface FeedNotification {
  * función en Vercel. Ahora hay un único sondeo por pestaña, con dedupe de
  * peticiones en vuelo y TTL, y el estado (leídos) se comparte entre instancias.
  */
-const POLL_MS = 5 * 60 * 1000
+const POLL_MS = 15 * 60 * 1000
 const TTL_MS = 0
 
 const EMPTY: FeedNotification[] = []

@@ -14,7 +14,7 @@ import type { FixtureLite } from '@/lib/locked-teams-core'
 // Sin la migración aplicada se devuelve el minuto actual: mismo comportamiento
 // que antes (un cálculo por minuto).
 
-const MEMO_MS = 10 * 1000
+const MEMO_MS = 30 * 1000
 
 let memo: { at: number; value: string } | null = null
 

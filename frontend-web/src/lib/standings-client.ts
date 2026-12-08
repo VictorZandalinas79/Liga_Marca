@@ -8,7 +8,7 @@ import type { StandingsResult } from '@/lib/standings'
  * Mantiene una caché corta por (división, jornada activa) y deduplica las
  * peticiones simultáneas: el dashboard la pide desde dos sitios al cargar.
  */
-const TTL_MS = 30 * 1000
+const TTL_MS = 120 * 1000
 
 type Entry = { at: number; value: StandingsResult }
 
