@@ -95,21 +95,28 @@ export function loadCalendar(): Promise<Calendar> {
       return name ? { name } : undefined
     }
 
+    // Sin config válida no sabemos qué jornadas están ignoradas (ignored_matchdays):
+    // devolver los fixtures sin filtrar provocaría bloqueos falsos (p.ej. J23).
+    // Si hay caché válida previa, la reutilizamos; si no, devolvemos null sin
+    // cachear para que el siguiente tick lo reintente.
+    if (fixturesRes.error || !fixturesRes.data || configRes.error || !configRes.data) {
+      if (cached) return cached.value
+      return {
+        fixtures: null,
+        config: (configRes.data as LeagueConfigRow | null) ?? null,
+      }
+    }
+
     // Las jornadas ignoradas no existen para el juego: sus partidos no cierran
     // el mercado, no bloquean jugadores ni cuentan como jornada en curso.
-    const fixtures = fixturesRes.data
-      ? withoutIgnoredFixtures(fixturesRes.data, configRes.data?.ignored_matchdays).map(f => ({
-          ...f,
-          home_team: nameOf(f.home_team_id),
-          away_team: nameOf(f.away_team_id),
-        })) as CalendarFixture[]
-      : null
+    const fixtures = withoutIgnoredFixtures(fixturesRes.data, configRes.data.ignored_matchdays).map(f => ({
+      ...f,
+      home_team: nameOf(f.home_team_id),
+      away_team: nameOf(f.away_team_id),
+    })) as CalendarFixture[]
 
-    const value: Calendar = { fixtures, config: (configRes.data as LeagueConfigRow | null) ?? null }
-    // Un fallo no se cachea: el siguiente tick lo reintenta
-    if (!fixturesRes.error && !configRes.error) {
-      cached = { at: Date.now(), value }
-    }
+    const value: Calendar = { fixtures, config: configRes.data as LeagueConfigRow }
+    cached = { at: Date.now(), value }
     return value
   })().finally(() => {
     inFlight = null

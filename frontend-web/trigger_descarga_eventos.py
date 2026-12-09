@@ -1494,7 +1494,10 @@ class MatchEventDownloader:
 
         # Respaldo heredado: qualifierId 227 fuera del anuncio de alineación
         # (typeId 34 usa q227 para listas de ceros, no es suspensión).
-        has_q227 = any(
+        # Cuando el partido ya se ha reanudado o terminado según Opta
+        # (Playing/Played/Awarded), un q227 histórico de la suspensión previa
+        # no debe volver a dejarlo atascado en 'postponed'.
+        has_q227 = raw not in ('playing', 'played', 'awarded') and any(
             e.get('typeId') != 34 and any(q.get('qualifierId') == 227 for q in e.get('qualifier', []))
             for e in events
         )
