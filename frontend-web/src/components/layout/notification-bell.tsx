@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell, Copy, Check } from 'lucide-react'
+import { Bell, Copy, Check, Download, Loader2 } from 'lucide-react'
 import { useNotificationsFeed } from '@/hooks/use-notifications-feed'
 
 type NotificationType =
@@ -64,6 +64,8 @@ export function NotificationBell() {
   const isJugador = (n: Notification) => !isPartido(n) && !isSancion(n)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [copiedAll, setCopiedAll] = useState(false)
+  const [generatingGif, setGeneratingGif] = useState(false)
+  const [gifError, setGifError] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -129,6 +131,30 @@ export function NotificationBell() {
     }
     setCopiedAll(true)
     setTimeout(() => setCopiedAll(false), 2000)
+  }
+
+  async function handleDownloadSanctionsGif() {
+    if (generatingGif) return
+    setGeneratingGif(true)
+    setGifError(null)
+    try {
+      const sanctions = notifications.filter(isSancion)
+      const { generateSanctionsGif } = await import('@/lib/sanctions-gif')
+      const { blob, filename } = await generateSanctionsGif(sanctions)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+    } catch (err) {
+      console.error('Error generando el GIF de sanciones:', err)
+      setGifError('No se pudo generar el GIF. Inténtalo de nuevo.')
+    } finally {
+      setGeneratingGif(false)
+    }
   }
 
   async function fallbackCopyTextToClipboard(text: string) {
@@ -389,10 +415,44 @@ export function NotificationBell() {
                   return false
                 })
 
+                const sanctionsToolbar = activeTab === 'sanciones' && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-800">Cartel animado de sanciones</p>
+                      <p className="text-xs text-slate-500">
+                        {filtered.length === 0
+                          ? 'Genera el GIF oficial de SIN SANCIONES para compartir'
+                          : `Incluye las 3 divisiones (${filtered.length} ${filtered.length === 1 ? 'sanción' : 'sanciones'})`}
+                      </p>
+                      {gifError && <p className="mt-1 text-xs font-medium text-red-600">{gifError}</p>}
+                    </div>
+                    <button
+                      onClick={handleDownloadSanctionsGif}
+                      disabled={generatingGif}
+                      className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {generatingGif ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Generando GIF...
+                        </>
+                      ) : (
+                        <>
+                          <Download className="h-4 w-4" />
+                          Descargar GIF
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )
+
                 if (filtered.length === 0) {
                   return (
-                    <div className="text-center py-12">
-                      <p className="text-slate-400 text-sm font-medium">Sin notificaciones en esta sección</p>
+                    <div>
+                      {sanctionsToolbar}
+                      <div className="text-center py-12">
+                        <p className="text-slate-400 text-sm font-medium">Sin notificaciones en esta sección</p>
+                      </div>
                     </div>
                   )
                 }
@@ -444,6 +504,7 @@ export function NotificationBell() {
 
                 return (
                   <div className="space-y-4">
+                    {sanctionsToolbar}
                     {activeTab === 'sanciones' ? (() => {
                       const grouped = filtered.reduce((acc, n) => {
                         const div = n.division != null ? `División ${n.division}` : 'General'
