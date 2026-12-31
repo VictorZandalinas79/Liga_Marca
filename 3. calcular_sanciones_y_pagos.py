@@ -161,6 +161,27 @@ def best_player(candidates, zeroed, points):
     return best
 
 
+def meta_with_frozen_positions(player_meta, rows, team_id, matchday):
+    """Catálogo con las posiciones congeladas en la alineación de esa jornada.
+
+    `team_players.position` guarda la demarcación que tenía cada jugador en esa
+    jornada: un cambio posterior en `players` no puede convertir en sanción una
+    táctica que era válida. Sin snapshot (filas antiguas) vale la del catálogo.
+    Mismo criterio que frontend-web/src/lib/infractions.ts.
+    """
+    own = [r for r in rows if r["team_id"] == team_id
+           and r["matchday"] is not None and r["matchday"] <= matchday]
+    if not own:
+        return player_meta
+    source_md = max(r["matchday"] for r in own)
+    meta = dict(player_meta)
+    for r in own:
+        if r["matchday"] == source_md and r.get("position"):
+            pid = r["player_id"]
+            meta[pid] = {**meta.get(pid, {}), "position": r["position"]}
+    return meta
+
+
 def compute_team_sanctions(lineup, prev_mine, held_by_others_prev, points, player_meta, cfg, valid_formations, pos_max, prev_penalties=None, lineup_prev=None, zeroed_prev=None, lineup_prev_for_changes=None):
     """Devuelve tupla (sanctions, zeroed) para un equipo."""
     sanctions = []
@@ -398,7 +419,7 @@ def run_matchday(sb, matchday):
     }
 
     # 1. Obtener todas las alineaciones registradas hasta la jornada actual
-    all_tp = fetch_all(sb, "team_players", "team_id,player_id,matchday")
+    all_tp = fetch_all(sb, "team_players", "team_id,player_id,matchday,position")
 
     def get_lineup_for_matchday(tp_list, team_id, m):
         max_md = None
@@ -564,7 +585,8 @@ def run_matchday(sb, matchday):
                 lineup_prev_for_changes = None if is_first else set(lineup_history[prev_changes_m][tid])
 
                 sanctions, zeroed = compute_team_sanctions(
-                    lineup, prev_mine, held_by_others_prev, points_m, player_meta,
+                    lineup, prev_mine, held_by_others_prev, points_m,
+                    meta_with_frozen_positions(player_meta, all_tp, tid, m),
                     cfg, valid_formations, pos_max,
                     prev_penalties=prev_penalties, lineup_prev=lineup_prev, zeroed_prev=zeroed_prev,
                     lineup_prev_for_changes=lineup_prev_for_changes
@@ -603,7 +625,7 @@ def run_matchday(sb, matchday):
         for desc, pts in sanctions:
             penalty_rows.append({
                 "team_id": team_id, "user_id": user_id,
-                "matchday": matchday, "description": desc, "points": pts,
+                "matchday": matchday, "description": desc, "points": round(pts, 2),
                 # La división se guarda con la multa para que las vistas no
                 # tengan que volver a cruzar contra `profiles` para filtrarla.
                 "division": user_divisions.get(user_id),
