@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { ArrowLeft, Trophy, MapPin, Clock, Calendar, Users, TrendingUp, RefreshCw, X, Timer, CheckCircle2 } from 'lucide-react'
+import { ArrowLeft, Trophy, MapPin, Clock, Calendar, TrendingUp, RefreshCw, X, Timer, CheckCircle2 } from 'lucide-react'
 import { useRouter, useParams } from 'next/navigation'
 import { MetricBreakdown } from '@/components/metric-breakdown'
 import { evaluateRelevoBlocks, resolveRates, type Position } from '@/lib/scoring-config'
@@ -12,6 +11,8 @@ import { useScoringRules } from '@/hooks/use-scoring-rules'
 import { getVenueInfo, getStadiumSatelliteUrl } from '@/lib/venues'
 import { getStadiumPhotos } from '@/lib/stadium-photos'
 import { getTeamColors } from '@/lib/team-colors'
+import { getMatchPhoto, swapToOriginalPhoto } from '@/lib/match-photo'
+import { resolveShirtNumber } from '@/lib/shirt-number'
 
 interface Player {
   id: string
@@ -285,6 +286,14 @@ const SpainMapPin = ({ lat, lon, stadiumName }: { lat: number; lon: number; stad
   )
 }
 
+// Líneas del equipo, en el orden en que se pintan en cada columna
+const POSITION_LINES = [
+  { code: 'POR', title: 'Porteros', color: 'bg-amber-600' },
+  { code: 'DEF', title: 'Defensas', color: 'bg-blue-600' },
+  { code: 'MED', title: 'Mediocampistas', color: 'bg-emerald-600' },
+  { code: 'DEL', title: 'Delanteros', color: 'bg-red-600' },
+]
+
 export default function PartidoDetallePage() {
   const [loading, setLoading] = useState(true)
   const [fixture, setFixture] = useState<Fixture | null>(null)
@@ -421,8 +430,8 @@ export default function PartidoDetallePage() {
           .eq('team_id', teamId)
           .order('short_name', { ascending: true })
         if (!data) return []
-        playersData = data
-        teamPlayersCacheRef.current.set(teamId, data)
+        playersData = data.map(p => ({ ...p, shirt_number: resolveShirtNumber(p.id, p.shirt_number) ?? null }))
+        teamPlayersCacheRef.current.set(teamId, playersData)
       }
 
       // Filtrar, del lote ya descargado arriba, los de este equipo
@@ -806,7 +815,7 @@ export default function PartidoDetallePage() {
       >
         <Card
           style={{
-            background: `linear-gradient(115deg, ${teamColors.primary}55 0%, rgba(15, 23, 42, 0.92) 52%, rgba(9, 13, 24, 0.98) 100%)`,
+            background: `radial-gradient(ellipse 65% 120% at 36% 60%, ${teamColors.primary}66 0%, transparent 100%), linear-gradient(180deg, #111a2e 0%, #090d18 100%)`,
             borderColor: isBenchSub ? '#f59e0b99' : `${teamColors.primary}77`,
           }}
           className={`relative overflow-hidden hover:shadow-xl transition-all duration-300 border ${
@@ -818,7 +827,7 @@ export default function PartidoDetallePage() {
             <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500 z-20" />
           )}
 
-          {player.shirt_number !== undefined && player.shirt_number !== null && player.photo && (
+          {player.shirt_number !== undefined && player.shirt_number !== null && getMatchPhoto(player) && (
             <DorsalBadge
               number={player.shirt_number}
               className={`absolute top-0 z-20 w-5 h-5 sm:w-6 sm:h-6 ${
@@ -851,14 +860,14 @@ export default function PartidoDetallePage() {
             </div>
           )}
 
-          {/* Aura del color principal del club y escudo desplazados hacia la izquierda */}
-          <div
-            className="absolute left-6 sm:left-10 top-1/2 -translate-y-1/2 w-32 h-32 sm:w-44 sm:h-44 rounded-full blur-2xl opacity-35 pointer-events-none z-0"
-            style={{ background: teamColors.primary }}
-          />
+          {/* Escudo del club detrás de la foto, algo a la izquierda del centro */}
           {playerTeam?.logo_url && (
-            <div className="absolute inset-y-0 left-0 z-0 flex items-center justify-start -translate-x-3 sm:-translate-x-2 opacity-30 group-hover:opacity-40 transition-opacity pointer-events-none overflow-hidden">
-              <img src={playerTeam.logo_url} alt={playerTeam.name} className="w-28 h-28 sm:w-40 sm:h-40 object-contain -rotate-12 scale-125 drop-shadow-lg" />
+            <div className="absolute inset-y-0 left-[36%] -translate-x-1/2 z-0 flex items-center pointer-events-none">
+              <img
+                src={playerTeam.logo_url}
+                alt=""
+                className="w-32 h-32 sm:w-52 sm:h-52 max-w-none shrink-0 object-contain opacity-35 group-hover:opacity-50 group-hover:scale-105 transition-all duration-500 [mask-image:radial-gradient(circle,black_45%,transparent_75%)]"
+              />
             </div>
           )}
 
@@ -874,7 +883,8 @@ export default function PartidoDetallePage() {
             </p>
  
             {/* Fila 2: stats, Foto grande anclada abajo, y puntos/eventos */}
-            <div className="grid grid-cols-[auto_1fr_auto] sm:grid-cols-3 items-end gap-1 sm:gap-2 w-full">
+            {/* Laterales de igual ancho (minmax 0): la foto queda centrada sea cual sea la puntuación */}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:grid-cols-3 items-end gap-1 sm:gap-2 w-full">
               
               {/* Col 1: Demarcación, Titular/Suplente, Minutos */}
               <div className="min-w-0 flex flex-col items-start justify-center justify-self-start self-center gap-1 pb-2 sm:pb-3 relative z-20">
@@ -901,13 +911,14 @@ export default function PartidoDetallePage() {
               </div>
 
               {/* Col 2: Foto más grande sin fondo ni marco, empezando desde el límite inferior */}
-              <div className="relative w-12 h-14 @[150px]:w-14 @[150px]:h-16 @[220px]:w-16 @[220px]:h-20 sm:w-24 sm:h-28 shrink-0 justify-self-center self-end z-10 transition-transform duration-300 group-hover:scale-105 origin-bottom">
-                {player.photo ? (
+              <div className="relative w-14 h-14 @[150px]:w-16 @[150px]:h-16 @[220px]:w-20 @[220px]:h-20 sm:w-32 sm:h-28 shrink-0 justify-self-center self-end z-10 transition-transform duration-300 group-hover:scale-105 origin-bottom">
+                {getMatchPhoto(player) ? (
                   <img
-                    src={player.photo}
+                    src={getMatchPhoto(player)}
                     alt={player.short_name || ''}
-                    className="w-full h-full object-contain object-bottom scale-[1.18] origin-bottom z-10 drop-shadow-[0_6px_12px_rgba(0,0,0,0.75)]"
+                    className="w-full h-full object-contain object-bottom scale-[1.09] origin-bottom z-10 drop-shadow-[0_6px_12px_rgba(0,0,0,0.75)]"
                     onError={(e) => {
+                      if (swapToOriginalPhoto(e, player)) return
                       (e.target as HTMLImageElement).style.display = 'none'
                       ;(e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden')
                     }}
@@ -915,12 +926,12 @@ export default function PartidoDetallePage() {
                 ) : null}
                 <DorsalBadge
                   number={player.shirt_number || '?'}
-                  className={`w-12 h-12 sm:w-16 sm:h-16 rounded-md m-auto mb-2 ${player.photo ? 'hidden' : ''}`}
+                  className={`w-12 h-12 sm:w-16 sm:h-16 rounded-md m-auto mb-2 ${getMatchPhoto(player) ? 'hidden' : ''}`}
                 />
               </div>
 
-              {/* Col 3: Puntos innovadores y Eventos/Estrellas (centrados hacia dentro en móvil) */}
-              <div className="flex flex-col items-center sm:items-end justify-center justify-self-center sm:justify-self-end self-center gap-1 pb-2 sm:pb-3 pr-1 sm:pr-0 relative z-20">
+              {/* Col 3: Puntos y Eventos/Estrellas, pegados al borde derecho */}
+              <div className="flex flex-col items-center sm:items-end justify-center justify-self-end self-center gap-1 pb-2 sm:pb-3 relative z-20">
                 {(() => {
                   const pts = Number(player.total_points || 0)
                   const [ptsInt, ptsDec] = pts.toFixed(1).split('.')
@@ -997,19 +1008,15 @@ export default function PartidoDetallePage() {
     return (
       <div
         style={{
-          background: `linear-gradient(125deg, ${teamColors.primary}45 0%, rgba(15, 23, 42, 0.93) 55%, rgba(9, 13, 24, 0.98) 100%)`,
+          background: `radial-gradient(ellipse 80% 100% at 50% 50%, ${teamColors.primary}4d 0%, transparent 100%), linear-gradient(180deg, #111a2e 0%, #090d18 100%)`,
           borderColor: `${teamColors.primary}66`,
         }}
         className="relative overflow-hidden rounded-xl border p-1.5 pt-2 shadow-md"
       >
-        {/* Aura y escudo del club a todo color en el fondo del banquillo */}
-        <div
-          className="absolute left-4 top-1/2 -translate-y-1/2 w-28 h-28 rounded-full blur-2xl opacity-30 pointer-events-none z-0"
-          style={{ background: teamColors.primary }}
-        />
+        {/* Escudo del club centrado en el fondo del banquillo */}
         {team?.logo_url && (
-          <div className="absolute inset-y-0 left-0 z-0 flex items-center justify-start -translate-x-2 opacity-20 pointer-events-none overflow-hidden">
-            <img src={team.logo_url} alt={team.name} className="w-24 h-24 sm:w-32 sm:h-32 object-contain -rotate-12 scale-110 drop-shadow-lg" />
+          <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none overflow-hidden">
+            <img src={team.logo_url} alt="" className="w-32 h-32 sm:w-44 sm:h-44 max-w-none shrink-0 object-contain opacity-20 [mask-image:radial-gradient(circle,black_45%,transparent_75%)]" />
           </div>
         )}
 
@@ -1039,9 +1046,10 @@ export default function PartidoDetallePage() {
                   className="group min-w-0 flex items-center gap-1.5 rounded-lg px-1 py-0.5 text-left hover:bg-white/10 transition-colors"
                 >
                   <span className="relative shrink-0">
-                    {player.photo ? (
+                    {getMatchPhoto(player) ? (
                       <img
-                        src={player.photo}
+                        src={getMatchPhoto(player)}
+                        onError={(e) => { swapToOriginalPhoto(e, player) }}
                         alt=""
                         loading="lazy"
                         className="w-7 h-7 rounded-full object-cover object-top bg-slate-900/80 ring-1 ring-white/20 group-hover:ring-emerald-400 transition-shadow"
@@ -1062,6 +1070,47 @@ export default function PartidoDetallePage() {
               )
             })}
         </div>
+      </div>
+    )
+  }
+
+  // Escudo que encabeza la columna de un equipo (el nombre ya sale en el marcador)
+  const renderTeamCrest = (team: Team | null, fallbackName: string) => (
+    <h3 className="min-w-0 flex items-center justify-center">
+      {team?.logo_url ? (
+        <img src={team.logo_url} alt={team.name} title={team.name} className="w-11 h-11 sm:w-14 sm:h-14 object-contain drop-shadow-md" />
+      ) : (
+        <span className="text-sm font-bold text-slate-700 truncate">{team?.name || fallbackName}</span>
+      )}
+    </h3>
+  )
+
+  // Jugadores de un equipo por línea y banquillo
+  const renderTeamColumn = (team: Team | null, players: Player[]) => {
+    const bench = players.filter(isUnusedSub)
+    return (
+      <div className="min-w-0 space-y-4 sm:space-y-5">
+        {POSITION_LINES.map(({ code, title, color }) => {
+          const line = players.filter(p => getPositionLabel(p.calc_position || p.position) === code && !isUnusedSub(p))
+          if (line.length === 0) return null
+          return (
+            <div key={code}>
+              <h4 className="flex items-center gap-2 mb-2">
+                <span className={`h-px flex-1 opacity-40 ${color}`} />
+                <span className={`rounded-full px-2.5 py-1 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider leading-none text-white shadow-sm ${color}`}>
+                  {title}
+                </span>
+                <span className={`h-px flex-1 opacity-40 ${color}`} />
+              </h4>
+              <div className="space-y-2">
+                {line
+                  .sort((a, b) => Number(b.is_starter) - Number(a.is_starter))
+                  .map(renderPlayerCard)}
+              </div>
+            </div>
+          )
+        })}
+        {bench.length > 0 && renderBenchSection(bench, team)}
       </div>
     )
   }
@@ -1278,140 +1327,11 @@ export default function PartidoDetallePage() {
       </div>
 
       {/* Jugadores de ambos equipos */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        {/* Equipo Local */}
-        <div className="min-w-0">
-          <div className="flex items-center gap-1 sm:gap-2 mb-3">
-            {homeTeam?.badge_url && (
-              <img src={homeTeam.badge_url} alt={homeTeam.name} className="w-4 h-4 sm:w-6 sm:h-6 object-contain" />
-            )}
-            <h3 className="text-sm sm:text-lg font-bold text-white truncate">{homeTeam?.name || 'Local'}</h3>
-            <Badge variant="outline" className="ml-auto shrink-0">
-              <Users className="w-2.5 h-2.5 sm:w-3 sm:h-3 mr-0.5 sm:mr-1" />
-              <span className="text-xs">{homePlayers.length}</span>
-            </Badge>
-          </div>
-
-          <div className="space-y-2 sm:space-y-4">
-            {/* Porteros */}
-            {homePlayers.filter(p => getPositionLabel(p.calc_position || p.position) === 'POR' && !isUnusedSub(p)).length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold text-amber-600 uppercase mb-2">Porteros</h4>
-                <div className="space-y-2">
-                  {homePlayers
-                    .filter(p => getPositionLabel(p.calc_position || p.position) === 'POR' && !isUnusedSub(p))
-                    .sort((a, b) => Number(b.is_starter) - Number(a.is_starter))
-                    .map(renderPlayerCard)}
-                </div>
-              </div>
-            )}
-            {/* Defensas */}
-            {homePlayers.filter(p => getPositionLabel(p.calc_position || p.position) === 'DEF' && !isUnusedSub(p)).length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold text-blue-600 uppercase mb-2">Defensas</h4>
-                <div className="space-y-2">
-                  {homePlayers
-                    .filter(p => getPositionLabel(p.calc_position || p.position) === 'DEF' && !isUnusedSub(p))
-                    .sort((a, b) => Number(b.is_starter) - Number(a.is_starter))
-                    .map(renderPlayerCard)}
-                </div>
-              </div>
-            )}
-            {/* Medios */}
-            {homePlayers.filter(p => getPositionLabel(p.calc_position || p.position) === 'MED' && !isUnusedSub(p)).length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold text-emerald-600 uppercase mb-2">Mediocampistas</h4>
-                <div className="space-y-2">
-                  {homePlayers
-                    .filter(p => getPositionLabel(p.calc_position || p.position) === 'MED' && !isUnusedSub(p))
-                    .sort((a, b) => Number(b.is_starter) - Number(a.is_starter))
-                    .map(renderPlayerCard)}
-                </div>
-              </div>
-            )}
-            {/* Delanteros */}
-            {homePlayers.filter(p => getPositionLabel(p.calc_position || p.position) === 'DEL' && !isUnusedSub(p)).length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold text-red-600 uppercase mb-2">Delanteros</h4>
-                <div className="space-y-2">
-                  {homePlayers
-                    .filter(p => getPositionLabel(p.calc_position || p.position) === 'DEL' && !isUnusedSub(p))
-                    .sort((a, b) => Number(b.is_starter) - Number(a.is_starter))
-                    .map(renderPlayerCard)}
-                </div>
-              </div>
-            )}
-            {/* Banquillo */}
-            {homePlayers.filter(isUnusedSub).length > 0 && renderBenchSection(homePlayers.filter(isUnusedSub), homeTeam)}
-          </div>
-        </div>
-
-        {/* Equipo Visitante */}
-        <div className="min-w-0">
-          <div className="flex items-center gap-1 sm:gap-2 mb-3">
-            {awayTeam?.badge_url && (
-              <img src={awayTeam.badge_url} alt={awayTeam.name} className="w-4 h-4 sm:w-6 sm:h-6 object-contain" />
-            )}
-            <h3 className="text-sm sm:text-lg font-bold text-white truncate">{awayTeam?.name || 'Visitante'}</h3>
-            <Badge variant="outline" className="ml-auto shrink-0">
-              <Users className="w-2.5 h-2.5 sm:w-3 sm:h-3 mr-0.5 sm:mr-1" />
-              <span className="text-xs">{awayPlayers.length}</span>
-            </Badge>
-          </div>
-
-          <div className="space-y-2 sm:space-y-4">
-            {/* Porteros */}
-            {awayPlayers.filter(p => getPositionLabel(p.calc_position || p.position) === 'POR' && !isUnusedSub(p)).length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold text-amber-600 uppercase mb-2">Porteros</h4>
-                <div className="space-y-2">
-                  {awayPlayers
-                    .filter(p => getPositionLabel(p.calc_position || p.position) === 'POR' && !isUnusedSub(p))
-                    .sort((a, b) => Number(b.is_starter) - Number(a.is_starter))
-                    .map(renderPlayerCard)}
-                </div>
-              </div>
-            )}
-            {/* Defensas */}
-            {awayPlayers.filter(p => getPositionLabel(p.calc_position || p.position) === 'DEF' && !isUnusedSub(p)).length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold text-blue-600 uppercase mb-2">Defensas</h4>
-                <div className="space-y-2">
-                  {awayPlayers
-                    .filter(p => getPositionLabel(p.calc_position || p.position) === 'DEF' && !isUnusedSub(p))
-                    .sort((a, b) => Number(b.is_starter) - Number(a.is_starter))
-                    .map(renderPlayerCard)}
-                </div>
-              </div>
-            )}
-            {/* Medios */}
-            {awayPlayers.filter(p => getPositionLabel(p.calc_position || p.position) === 'MED' && !isUnusedSub(p)).length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold text-emerald-600 uppercase mb-2">Mediocampistas</h4>
-                <div className="space-y-2">
-                  {awayPlayers
-                    .filter(p => getPositionLabel(p.calc_position || p.position) === 'MED' && !isUnusedSub(p))
-                    .sort((a, b) => Number(b.is_starter) - Number(a.is_starter))
-                    .map(renderPlayerCard)}
-                </div>
-              </div>
-            )}
-            {/* Delanteros */}
-            {awayPlayers.filter(p => getPositionLabel(p.calc_position || p.position) === 'DEL' && !isUnusedSub(p)).length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold text-red-600 uppercase mb-2">Delanteros</h4>
-                <div className="space-y-2">
-                  {awayPlayers
-                    .filter(p => getPositionLabel(p.calc_position || p.position) === 'DEL' && !isUnusedSub(p))
-                    .sort((a, b) => Number(b.is_starter) - Number(a.is_starter))
-                    .map(renderPlayerCard)}
-                </div>
-              </div>
-            )}
-            {/* Banquillo */}
-            {awayPlayers.filter(isUnusedSub).length > 0 && renderBenchSection(awayPlayers.filter(isUnusedSub), awayTeam)}
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-x-3 sm:gap-x-4 gap-y-1.5">
+        {renderTeamCrest(homeTeam, 'Local')}
+        {renderTeamCrest(awayTeam, 'Visitante')}
+        {renderTeamColumn(homeTeam, homePlayers)}
+        {renderTeamColumn(awayTeam, awayPlayers)}
       </div>
 
       {/* Modal de detalle de jugador con métricas completas */}
@@ -1430,12 +1350,14 @@ export default function PartidoDetallePage() {
               <div className="flex items-center gap-3.5 sm:gap-5 min-w-0 flex-1">
                 <div className="relative shrink-0 p-[2.5px] rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-500 to-slate-800 shadow-lg shadow-emerald-500/15">
                   <div className="w-20 h-24 sm:w-24 sm:h-28 rounded-[14px] overflow-hidden bg-gradient-to-b from-slate-100 to-slate-200/80 relative flex items-center justify-center">
-                    {selectedPlayer.photo ? (
+                    {getMatchPhoto(selectedPlayer) ? (
                       <img
-                        src={selectedPlayer.photo}
+                        key={selectedPlayer.id}
+                        src={getMatchPhoto(selectedPlayer)}
                         alt={selectedPlayer.short_name || ''}
                         className="w-full h-full object-cover object-top scale-105"
                         onError={(e) => {
+                          if (swapToOriginalPhoto(e, selectedPlayer)) return
                           (e.target as HTMLImageElement).style.display = 'none'
                           ;(e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden')
                         }}
@@ -1443,7 +1365,7 @@ export default function PartidoDetallePage() {
                     ) : null}
                     <DorsalBadge
                       number={selectedPlayer.shirt_number || '?'}
-                      className={`w-full h-full rounded-[14px] ${selectedPlayer.photo ? 'hidden' : ''}`}
+                      className={`w-full h-full rounded-[14px] ${getMatchPhoto(selectedPlayer) ? 'hidden' : ''}`}
                     />
                   </div>
                   <span className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black tracking-wider uppercase shadow-md ring-2 ring-white ${getPositionColor(selectedPlayer.position)}`}>

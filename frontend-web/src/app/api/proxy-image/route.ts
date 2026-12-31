@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     const parsedUrl = new URL(url)
     // Validación de seguridad para restringir el proxy solo a los dominios permitidos
     const isValidHost = 
+      parsedUrl.hostname === 'images.fotmob.com' ||
       parsedUrl.hostname.endsWith('futbolfantasy.com') || 
       parsedUrl.hostname.endsWith('opta.net') ||
       parsedUrl.hostname === 'futbolfantasy.com' ||

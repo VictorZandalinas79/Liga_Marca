@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useRef, useCallback, useMemo, Fragment } from 'react'
+import { Teko } from 'next/font/google'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -12,9 +13,14 @@ import { useLeagueConfig } from '@/lib/league-config'
 import { withoutIgnoredFixtures } from '@/lib/ignored-matchdays'
 import { advancedOnlyTeamIds, hideSanctionsForMatchday, type FixtureLite } from '@/lib/locked-teams-core'
 import { fetchLivePenalties } from '@/lib/live-penalties-client'
+import { getMatchPhoto, swapToOriginalPhoto } from '@/lib/match-photo'
+import { resolveShirtNumber } from '@/lib/shirt-number'
 import { PrintView } from './PrintView'
 
 // Puntos redondeados a 1 decimal en décimas enteras (evita errores de coma flotante)
+// Tipografía de dorsal de camiseta para las filas de jugadores
+const jerseyFont = Teko({ subsets: ['latin'], weight: '700' })
+
 const toTenths = (n?: number | null) => Math.round((n || 0) * 10)
 
 /**
@@ -660,7 +666,7 @@ export default function JornadaPage() {
           // snapshot (alineación previa a la congelación) cae a la del jugador.
           position: tp.position || p?.position || '',
           photo: p?.photo,
-          shirt_number: p?.shirt_number,
+          shirt_number: resolveShirtNumber(tp.player_id, p?.shirt_number),
           team_id: p?.team_id,
           team: teamObj ? { name: teamObj.name, logo_url: teamObj.logo_url } : undefined,
           puntos: playerPointsMap.get(tp.player_id) ?? 0,
@@ -1294,7 +1300,8 @@ export default function JornadaPage() {
           isCurrentUser ? 'ring-2 ring-emerald-500 border-emerald-500' : ''
         }`}
       >
-        <CardContent className="p-0">
+        {/* "!": el p-6 de CardContent gana a un p-0 normal */}
+        <CardContent className="!p-0">
           {/* Cabecera del equipo - Fondo blanco */}
           <div className="px-3 py-2.5 bg-white border-b border-slate-200 flex items-center gap-2.5">
             {/* Posición en verde (ganador), rojo (perdedor) o negro (resto) */}
@@ -1329,7 +1336,7 @@ export default function JornadaPage() {
           </div>
 
           {/* Jugadores */}
-          <div className="px-1.5 pb-2 pt-1">
+          <div className="pl-0.5 pr-1 pb-2 pt-1">
             <div className="space-y-1">
               {(['Titulares', 'Suplentes'] as const).map((grupo) => {
                 const jugadoresGrupo = team.jugadores.filter(p =>
@@ -1380,7 +1387,7 @@ export default function JornadaPage() {
                           key={matchKey}
                           ref={isMatch ? (el) => { playerRefs.current[matchKey] = el; } : undefined}
                           onClick={() => openPlayerStats(player.id, finalSanctionReason)}
-                          className={`flex items-center justify-between px-1.5 py-0 rounded-md transition-colors gap-1 cursor-pointer border-b border-slate-100 last:border-0 ${
+                          className={`flex items-center justify-between pl-0.5 pr-1.5 py-0 rounded-md transition-colors gap-1 cursor-pointer border-b border-slate-100 last:border-0 ${
                             isActive
                               ? 'ring-2 ring-orange-500 ring-offset-1 shadow-md relative z-10 scale-[1.02]'
                               : isMatch
@@ -1398,7 +1405,19 @@ export default function JornadaPage() {
                               : 'bg-white hover:bg-slate-50/90'
                           }`}
                         >
-                          {/* Position & Order Leftmost */}
+                          {/* Escudo con el dorsal de camiseta superpuesto */}
+                          <div className="relative shrink-0 w-8 h-8 mr-0.5" title={player.team?.name}>
+                            {player.team?.logo_url && (
+                              <img src={player.team.logo_url} alt="" className="w-full h-full object-contain" />
+                            )}
+                            {player.shirt_number && (
+                              <span className={`${jerseyFont.className} absolute -bottom-1 -right-1 text-[19px] leading-none text-white [-webkit-text-stroke:3px_#0f172a] [paint-order:stroke_fill]`}>
+                                {player.shirt_number}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Position & Order */}
                           <div className="shrink-0 flex flex-col items-center justify-center mr-0.5 min-w-[28px]">
                             <Badge className={`text-[9px] px-1 py-0 shrink-0 leading-none ${getPositionColor(player.position)}`}>
                               {getPositionLabel(player.position)}
@@ -1408,9 +1427,10 @@ export default function JornadaPage() {
 
                           {/* Photo */}
                           <div className="shrink-0 mr-1 flex items-center justify-center">
-                            {player.photo ? (
+                            {getMatchPhoto(player) ? (
                               <img
-                                src={player.photo}
+                                src={getMatchPhoto(player)}
+                                onError={(e) => { swapToOriginalPhoto(e, player) }}
                                 alt=""
                                 className={`w-8 h-8 rounded-full object-cover ${
                                   player.replacedPlayer
@@ -1444,7 +1464,7 @@ export default function JornadaPage() {
                               <>
                                 {/* Incoming Player */}
                                 <div className="flex items-center gap-1 w-full min-w-0">
-                                  <span className={`font-extrabold whitespace-nowrap tracking-tight ${
+                                  <span className={`font-extrabold truncate tracking-tight ${
                                     (player.short_name || '').length > 15
                                       ? 'text-[10px]'
                                       : (player.short_name || '').length > 11
@@ -1458,7 +1478,7 @@ export default function JornadaPage() {
                                 </div>
                                 {/* Outgoing Player (Clean text without strikethrough) */}
                                 <div className="flex items-center gap-1 w-full min-w-0 -mt-[2px]">
-                                  <span className="font-semibold truncate text-[10px] text-rose-600/90 leading-none">
+                                  <span className="font-semibold truncate text-[10px] text-rose-600/90 leading-[1.35]">
                                     {formatPlayerName(player.replacedPlayer.short_name)}
                                   </span>
                                   <span className="text-[9px] font-black text-rose-500 shrink-0 leading-none" title="Sale">↓</span>
@@ -1471,7 +1491,7 @@ export default function JornadaPage() {
                               <>
                                 {/* Row 1: Name and badges */}
                                 <div className="flex items-center gap-1.5 min-w-0 w-full">
-                                  <span className={`font-semibold whitespace-nowrap ${
+                                  <span className={`font-semibold truncate ${
                                     (player.short_name || '').length > 15
                                       ? 'text-[10px]'
                                       : 'text-xs'
@@ -1483,16 +1503,8 @@ export default function JornadaPage() {
                                   )}
                                 </div>
                                 
-                                {/* Row 2: Metadata (Shirt, Photo, Team, Value) */}
+                                {/* Row 2: Valor */}
                                 <div className="flex items-center gap-1.5 text-[10px] text-slate-500 min-w-0 w-full">
-                                  {player.shirt_number && (
-                                    <span className="font-black text-slate-600 shrink-0">{player.shirt_number}</span>
-                                  )}
-                                  
-                                  {player.team?.logo_url && (
-                                    <img src={player.team.logo_url} alt="" className="w-3 h-3 object-contain shrink-0" title={player.team?.name} />
-                                  )}
-                                  
                                   <span className="shrink-0 text-[10px] text-slate-400 font-medium">{fmtValor(player.valor || 0)}</span>
                                 </div>
                               </>
@@ -1503,8 +1515,6 @@ export default function JornadaPage() {
                           <div className="flex flex-col items-end justify-center shrink-0 min-w-0 pl-1">
                             {player.replacedPlayer && (
                               <div className="flex items-center gap-1 mb-[2px] justify-end">
-                                {player.shirt_number && <span className="font-black text-slate-700 text-[10px]">{player.shirt_number}</span>}
-                                {player.team?.logo_url && <img src={player.team.logo_url} alt="" className="w-3.5 h-3.5 object-contain" />}
                                 <span className="text-[10px] text-slate-500 font-bold">{fmtValor(player.valor || 0)}</span>
                               </div>
                             )}
@@ -2113,11 +2123,11 @@ export default function JornadaPage() {
             {/* Cabecera */}
             <div className="sticky top-0 bg-white/95 backdrop-blur-md border-b border-slate-100 p-5 flex justify-between items-start z-10">
               <div className="flex items-center gap-4">
-                {modalPlayer.photo ? (
-                  <img src={modalPlayer.photo} alt={modalPlayer.short_name || ''} className="w-16 h-16 rounded-full object-cover border-4 border-white shadow" />
+                {getMatchPhoto(modalPlayer) ? (
+                  <img key={modalPlayer.id} src={getMatchPhoto(modalPlayer)} onError={(e) => { swapToOriginalPhoto(e, modalPlayer) }} alt={modalPlayer.short_name || ''} className="w-16 h-16 rounded-full object-cover border-4 border-white shadow" />
                 ) : (
                   <div className="w-16 h-16 rounded-full bg-slate-200 flex items-center justify-center text-xl font-bold text-slate-600 border-4 border-white shadow">
-                    {modalPlayer.shirt_number || '?'}
+                    {resolveShirtNumber(modalPlayer.id, modalPlayer.shirt_number) || '?'}
                   </div>
                 )}
                 <div>

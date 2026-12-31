@@ -34,6 +34,9 @@ const TEAM_COLORS: Array<[string[], TeamColors]> = [
   [['elche'], { primary: '#05642c', secondary: '#ffffff' }],
   [['las palmas'], { primary: '#ffe400', secondary: '#0055a5' }],
   [['leganes'], { primary: '#0055a5', secondary: '#ffffff' }],
+  [['racing'], { primary: '#00843d', secondary: '#ffffff' }],
+  [['coruna'], { primary: '#1f5fbf', secondary: '#ffffff' }],
+  [['malaga'], { primary: '#1f7fc4', secondary: '#ffffff' }],
   [['valladolid'], { primary: '#5c2d91', secondary: '#ffffff' }],
 ]
 

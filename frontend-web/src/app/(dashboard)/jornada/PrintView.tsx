@@ -1,4 +1,5 @@
 import React from 'react'
+import { getMatchPhoto, swapToOriginalPhoto } from '@/lib/match-photo'
 
 interface Player {
   id: string
@@ -136,8 +137,8 @@ export function PrintView({ teams, matchday, division }: { teams: UserTeam[], ma
                     {/* Foto ultracompacta */}
                     {!ultraDense && (
                       <div className="shrink-0 relative">
-                        {player.photo ? (
-                          <img src={player.photo} alt="" className="w-3 h-3 rounded-full object-cover border border-white shadow-sm bg-slate-200" />
+                        {getMatchPhoto(player) ? (
+                          <img src={getMatchPhoto(player)} onError={(e) => { swapToOriginalPhoto(e, player) }} alt="" className="w-3 h-3 rounded-full object-cover border border-white shadow-sm bg-slate-200" />
                         ) : (
                           <div className="w-3 h-3 rounded-full bg-slate-200 flex items-center justify-center text-[4.5px] font-bold text-slate-500 shadow-sm border border-white">
                             ?
